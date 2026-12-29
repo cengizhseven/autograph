@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="Çizgiden araca, yerçekimsiz bir otomobil tasarım galerisi. Cengizhan Seven.">
+<meta name="theme-color" content="#06041a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="simge.png"><link rel="apple-touch-icon" href="simge.png">
+<meta property="og:type" content="website"><meta property="og:title" content="AUTOGRAPH – Cengizhan Seven"><meta property="og:description" content="Çizgiden araca, yerçekimsiz bir otomobil tasarım galerisi.">
+<meta property="og:image" content="https://cengizhseven.github.io/autograph/onizleme.jpg"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:url" content="https://cengizhseven.github.io/autograph/">
+<title>AUTOGRAPH – Cengizhan Seven</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #06041a; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; color: #ece8ff; }
+  html, body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .touch #zone { top: calc(70px + env(safe-area-inset-top)); font-size: 14px; letter-spacing: .22em; white-space: nowrap; }
+  body:not(.touch) .t { display: none !important; } .touch .t { display: inline; } .touch .keys.t { display: grid; } .touch .d { display: none !important; } .touch #hud, .touch #cross { display: none; }
+  .track { margin: 14px auto 0; height: 3px; width: 100%; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; } #bar { height: 100%; width: 0; background: linear-gradient(90deg, #ff8a38, #48deff); transition: width .25s; }
+  .go { opacity: .25; transition: opacity .4s; } .hazir .go { opacity: 1; } .hazir .track { visibility: hidden; }
+  #joy { position: fixed; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 3; } #joy.on { opacity: 1; }
+  #joy::before { content: ""; position: absolute; left: -56px; top: -56px; width: 110px; height: 110px; border-radius: 50%; border: 1.5px solid rgba(72,222,255,.6); background: rgba(10,6,28,.28); } #joy.kos::before { border-color: #ff8a38; box-shadow: 0 0 22px rgba(255,138,56,.55); }
+  #knob { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: rgba(236,232,255,.8); }
+  .btn { display: none; position: fixed; z-index: 3; border: 1.5px solid rgba(72,222,255,.55); background: rgba(10,6,28,.55); color: #ece8ff; font: 600 14px "Segoe UI", system-ui, sans-serif; touch-action: none; } .geziyor .btn { display: block; }
+  #bzip { right: calc(22px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 68px; height: 68px; border-radius: 50%; } #bzip:active { background: rgba(72,222,255,.35); }
+  #bmenu { right: calc(16px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); height: 42px; padding: 0 18px; border-radius: 21px; border-color: rgba(255,138,56,.65); }
+  #menu { display: none; position: fixed; z-index: 4; right: calc(16px + env(safe-area-inset-right)); top: calc(64px + env(safe-area-inset-top)); max-height: calc(100% - 84px); overflow: auto; padding: 8px; border-radius: 14px; background: rgba(10,6,28,.93); border: 1px solid rgba(255,140,50,.45); } #menu.on { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #menu button { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px 0 8px; border: 0; border-radius: 9px; background: rgba(255,255,255,.07); color: #ece8ff; font: 600 12px "Segoe UI", system-ui, sans-serif; text-align: left; } #menu i { flex: none; width: 24px; height: 24px; line-height: 24px; border-radius: 50%; text-align: center; font-style: normal; background: #ff8a38; color: #1a0d05; }
+  #ov { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+        background: radial-gradient(ellipse at 50% 60%, rgba(60,20,90,.55), rgba(4,2,16,.92)); cursor: pointer; transition: opacity .5s; }
+  #ov { z-index: 6; } #err { z-index: 9; background: #06041a; }
+  #ov.hide { opacity: 0; pointer-events: none; }
+  .card { width: min(560px, 88vw); padding: 34px 38px 30px; background: rgba(10,6,28,.82); border: 1px solid rgba(255,140,50,.45);
+          border-radius: 14px; box-shadow: 0 0 60px rgba(255,120,40,.18), inset 0 0 40px rgba(80,40,160,.25); }
+  @media (max-width: 620px), (max-height: 480px) { .card { box-sizing: border-box; width: min(560px, 91vw) !important; padding: 18px 20px 16px !important; max-height: 92%; overflow: auto; } h1 { font-size: 27px !important; } .sub { margin-bottom: 14px !important; } .go { margin-top: 14px !important; } }
+  h1 { margin: 0 0 4px; font-weight: 600; letter-spacing: .24em; font-size: 38px; }
+  .au { color: #ff8a38; text-shadow: 0 0 18px rgba(255,120,40,.55); } .gr { color: #48deff; text-shadow: 0 0 18px rgba(40,200,255,.5); }
+  .sub { margin: 0 0 22px; color: #a9a0d8; font-size: 14px; letter-spacing: .08em; }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; font-size: 14px; color: #d8d2f5; }
+  .k { color: #7fe8ff; font-weight: 600; white-space: nowrap; }
+  .go { margin-top: 24px; text-align: center; font-size: 15px; letter-spacing: .2em; color: #ffb27a; }
+  #load { margin-top: 8px; text-align: center; font-size: 12px; color: #8f86c0; }
+  #zone { position: fixed; top: 22px; left: 50%; transform: translateX(-50%); font-size: 17px; letter-spacing: .35em;
+          color: #ffd6b0; text-shadow: 0 0 14px rgba(255,120,40,.8); opacity: 0; transition: opacity .8s; pointer-events: none; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: rgba(255,255,255,.55); pointer-events: none; }
+  #hud { position: fixed; left: 14px; bottom: 12px; font-size: 12px; color: rgba(210,200,255,.75); pointer-events: none; text-shadow: 0 0 6px #000; }
+  #fade { position: fixed; inset: 0; background: #06041a; opacity: 0; pointer-events: none; transition: opacity .35s; }
+  #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 30px; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="zone"></div>
+<div id="cross"></div>
+<div id="hud"></div>
+<div id="fade"></div>
+<div id="ov"><div class="card">
+  <h1><span class="au">AUTO</span><span class="gr">GRAPH</span></h1>
+  <p class="sub">Cengizhan Seven · Yerçekimsiz Otomobil Tasarım Galerisi</p>
+  <div class="keys t" style="grid-template-columns:auto 1fr">
+    <span class="k">Sol parmak</span><span>Yürü (uzağa çekersen koşar)</span>
+    <span class="k">Sağ parmak</span><span>Etrafına bak</span>
+    <span class="k">Bölgeler</span><span>İstediğin alana ışınlan</span>
+    <span class="k">İpucu</span><span>Telefonu yan çevir, daha geniş görürsün</span>
+  </div>
+  <div class="keys d">
+    <span class="k">W A S D</span><span>Yürü</span>
+    <span class="k">Fare</span><span>Etrafına bak</span>
+    <span class="k">Shift</span><span>Koş</span>
+    <span class="k">Boşluk</span><span>Zıpla</span>
+    <span class="k">1 – 8</span><span>Bölgeye ışınlan: Giriş · Sergi A · Ara tünel · Sergi B · Tasarım galerisi · Dev araç · Kokpit · Gaz pedalı</span>
+    <span class="k">Esc</span><span>Menü / fareyi bırak</span>
+  </div>
+  <div class="go">BAŞLAMAK İÇİN <span class="d">TIKLA</span><span class="t">DOKUN</span></div>
+  <div class="track"><div id="bar"></div></div>
+  <div id="load">Yükleniyor…</div>
+</div></div>
+<div id="joy"><div id="knob"></div></div>
+<button id="bmenu" class="btn">Bölgeler</button><div id="menu"></div><button id="bzip" class="btn">Zıpla</button>
+<div id="err"></div>
+<script>(async () => { const yaz = p => { document.getElementById('load').textContent = `Yükleniyor… %${Math.round(p)}`; document.getElementById('bar').style.width = p + '%'; };
+if (matchMedia('(pointer: coarse)').matches || location.hash.includes('mobil')) document.body.classList.add('touch');
+try {
+  const al = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r; };
+  const D = await (await al('veri.json?v=c9d40318')).json(); yaz(4);
+  let b; if (window.DecompressionStream) { const r = await al('geo.bin?v=520fcb6f'), o = r.body.getReader(), par = []; let n = 0; for (;;) { const { done, value } = await o.read(); if (done) break; par.push(value); n += value.length; yaz(4 + 40 * Math.min(1, n / D.geoBoy)); }
+    const bl = new Blob(par); const bas = new Uint8Array(await bl.slice(0, 2).arrayBuffer()); b = bas[0] === 31 && bas[1] === 139 ? await new Response(bl.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : await bl.arrayBuffer(); }
+  else { const p = await Promise.all([1, 2].map(async i => (await al(`geo_ham${i}.bin?v=520fcb6f`)).arrayBuffer())); b = await new Blob(p).arrayBuffer(); }
+  D.kok = document.body.classList.contains('touch') ? 'm/' : 'b/'; window.DATA = D; window.BIN = new Uint8Array(b); yaz(45);
+  const s = document.createElement('script'); s.src = 'engine.js?v=739d43e7'; s.onerror = () => { throw new Error('motor'); }; document.body.appendChild(s);
+} catch (e) { const x = document.getElementById('err'); x.style.display = 'flex'; x.textContent = 'Galeri yüklenemedi. Bağlantını kontrol edip sayfayı yenile.'; console.error(e); } })();</script>
+</body>
+</html>

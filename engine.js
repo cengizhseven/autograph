@@ -65,15 +65,15 @@ out vec3 vPos; out vec3 vNrm; out vec2 vUv;
 void main(){ vec4 w=uModel*vec4(aPos,1.); vPos=w.xyz; vNrm=mat3(uModel)*aNrm; vUv=aUv; gl_Position=uVP*w; }`;
 
 // XR surumu ayni goruntuyu verir: gereksiz discard yok (erken derinlik testi calisir), isigin degmedigi yuzeyde hesap atlanir
-const surfFS = (NL, XR) => `#version 300 es
+const surfFS = (NL, XR, KIND) => `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec3 vPos; in vec3 vNrm; in vec2 vUv;
 ${SKY_FN}
 uniform sampler2D uEm; uniform sampler2D uNM; uniform int uHasNM; uniform vec4 uBase; uniform sampler2D uTex; uniform int uHasTex; uniform sampler2D uMR; uniform int uHasMR;
-uniform float uMetal; uniform float uRough; uniform vec3 uEmis; uniform int uKind;
+uniform float uMetal; uniform float uRough; uniform vec3 uEmis; ${KIND === undefined ? 'uniform int uKind;' : 'const int uKind=' + KIND + ';'}
 uniform vec3 uCam; uniform sampler2D uRefl; uniform vec2 uRes; uniform float uClip; uniform float uTime; uniform float uK;
 uniform vec3 uLP[${NL}]; uniform vec3 uLC[${NL}];
-uniform vec3 uFog;
+uniform vec3 uFog;${XR ? ` uniform float uLR[${NL}];` : ''}
 out vec4 o;
 // aracin boyasinda gorunen studyo isiklari: tepede uzun softbox, yanlarda ince seritler, altta platformun turkuazi
 vec3 studio(vec3 R,float w){ float up=smoothstep(0.30-w,0.55+w,R.z); float t=(R.x*0.7071+R.y*0.7071)/max(R.z,0.15);
@@ -102,12 +102,12 @@ void main(){
     F=max(F0+(1.-F0)*pow(1.-NV,5.), vec3(0.42));
   }
   vec3 diffEnv=sky(N,9.)*0.55+vec3(0.03,0.022,0.06);
-  vec3 dl=vec3(0.), sl=vec3(0.);
+  vec3 dl=vec3(0.), sl=vec3(0.);${XR ? ' float nv0=dot(N,V), us=2./(rough*rough+0.002);' : ''}
   for(int i=0;i<${NL};i++){
-    vec3 L=uLP[i]-vPos; float d2=dot(L,L); L*=inversesqrt(d2);
+    vec3 L=uLP[i]-vPos; float d2=dot(L,L);${XR ? ' if(d2>uLR[i]) continue;' : ''} L*=inversesqrt(d2);
     float att=1./(1.+d2*0.5); float nl=max(dot(N,L),0.);${XR ? ' if(nl<=0.) continue;' : ''}
     dl+=uLC[i]*nl*att;
-    vec3 H=normalize(L+V); float sp=pow(max(dot(N,H),0.), 2./(rough*rough+0.002));
+    ${XR ? 'float sp=pow(max((nl+nv0)*inversesqrt(max(2.+2.*dot(L,V),1e-8)),0.),us);' : 'vec3 H=normalize(L+V); float sp=pow(max(dot(N,H),0.), 2./(rough*rough+0.002));'}
     sl+=uLC[i]*sp*att*nl;
   }
   vec3 col=alb*(1.-metal)*(diffEnv+dl) + F*spec + F0*sl*0.06*(1.-rough) + alb*metal*dl*0.18 + uEmis;
@@ -166,7 +166,7 @@ void main(){
   o=vec4(c,1.);
 }`;
 
-let P_XS = null, P_XCOMP = null, P_SURF, P_SKY, P_BRIGHT, P_BLUR, P_COMP;
+let P_XS = {}, P_XCOMP = null, P_SURF, P_SKY, P_BRIGHT, P_BLUR, P_COMP;
 try {
   P_SURF = prog(SURF_VS, surfFS(NL, false)); P_SKY = prog(FS_TRI, SKY_FS); P_BRIGHT = prog(FS_TRI, BRIGHT_FS);
   P_BLUR = prog(FS_TRI, BLUR_FS); P_COMP = prog(FS_TRI, compFS(false));
@@ -186,7 +186,14 @@ const sinir = p => { const k = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0
 function gorunur(k, m) {                                                       // kutu gorus alaninin tamamen disindaysa false
   const d = [0, 0, 0, 0, 0]; for (let i = 0; i < 8; i++) { const x = k[i & 1 ? 3 : 0], y = k[i & 2 ? 4 : 1], z = k[i & 4 ? 5 : 2], X = m[0] * x + m[4] * y + m[8] * z + m[12], Y = m[1] * x + m[5] * y + m[9] * z + m[13], w = m[3] * x + m[7] * y + m[11] * z + m[15];
     if (X < -w) d[0]++; if (X > w) d[1]++; if (Y < -w) d[2]++; if (Y > w) d[3]++; if (w < 0) d[4]++; } return !d.includes(8); }
-const batches = DATA.geo.map(g => { const P = f32(g.pos); return { mat: DATA.mats[g.mat], key: g.mat, n: g.n, idx: !!g.idx, kutu: sinir(P), vao: vao(P, f32(g.nrm), f32(g.uv), g.idx ? u32(g.idx) : null) }; });
+// gozlukte 55 m'den uzaktaki sergi araclari: 5 cm'lik ayrinti orada bir pikselden kucuk, ayni gorunur ama cok daha az ucgen
+const uzakta = (k, e) => Math.hypot(e[0] - (k[0] + k[3]) / 2, e[1] - (k[1] + k[4]) / 2, e[2] - (k[2] + k[5]) / 2) > 55;
+function uzakLod(P, N, U, I, k) { const h = Math.max(0.05, (k[3] - k[0]) / 127, (k[4] - k[1]) / 127, (k[5] - k[2]) / 127), nv = P.length / 3, yer = new Int32Array(nv), m = new Map(), p = [], n = [], u = [], ix = [];
+  for (let i = 0; i < nv; i++) { const uv = (Math.floor(U[i * 2] * 16) & 15) * 16 + (Math.floor(U[i * 2 + 1] * 16) & 15), a = ((((P[i * 3] - k[0]) / h | 0) * 128 + ((P[i * 3 + 1] - k[1]) / h | 0)) * 128 + ((P[i * 3 + 2] - k[2]) / h | 0)) * 256 + uv; let j = m.get(a);
+    if (j === undefined) { j = p.length / 3; m.set(a, j); p.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); n.push(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); u.push(U[i * 2], U[i * 2 + 1]); } yer[i] = j; }
+  for (let i = 0; i < I.length; i += 3) { const a = yer[I[i]], b = yer[I[i + 1]], c = yer[I[i + 2]]; if (a !== b && b !== c && a !== c) ix.push(a, b, c); }
+  return { n: ix.length, vao: vao(new Float32Array(p), new Float32Array(n), new Float32Array(u), new Uint32Array(ix)) }; }
+const batches = DATA.geo.map(g => { const P = f32(g.pos); const N3 = f32(g.nrm), U2 = f32(g.uv), I3 = g.idx ? u32(g.idx) : null, k = sinir(P); return { mat: DATA.mats[g.mat], key: g.mat, n: g.n, idx: !!g.idx, kutu: k, uzak: GOZLUK && I3 && DATA.mats[g.mat].kind === 8 ? uzakLod(P, N3, U2, I3, k) : null, vao: vao(P, N3, U2, I3) }; });
 if (HALF === false) console.warn('HDR yok');
 const LF = DATA.lift, LC0 = LF.cfg;
 const liftParts = LF.parts.map(g => ({ role: g.role, mat: DATA.mats[g.mat], key: g.mat, n: g.n, vao: vao(f32(g.pos), f32(g.nrm), f32(g.uv)) }));
@@ -466,7 +473,7 @@ function pickLights(e) {
   const s = LA.map(l => ({ l, s: Math.max(l[3], l[4], l[5]) / (40 + (l[0] - e[0]) ** 2 + (l[1] - e[1]) ** 2 + (l[2] - e[2]) ** 2) })).sort((a, b) => b.s - a.s), cut = s[NL].s;
   for (let i = 0; i < NL; i++) { const w = Math.min(1, (s[i].s / cut - 1) * 1.6); LP.set(s[i].l.slice(0, 3), i * 3); LC.set([s[i].l[3] * w, s[i].l[4] * w, s[i].l[5] * w], i * 3); }
 }
-const FOG = [0.10, 0.045, 0.16];
+const LR = new Float32Array(NL), FOG = [0.10, 0.045, 0.16];
 let tNow = 0;
 
 function drawFS() { gl.bindVertexArray(emptyVao); gl.drawArrays(gl.TRIANGLES, 0, 3); }
@@ -481,26 +488,29 @@ function drawSky(cam, mir) {
 }
 let MZ = 0;      // yansima duzlemi: 0 adalar, galeride kendi zemini
 function drawScene(VP, camPos, reflPass, res, xr) {
-  const S0 = xr && !reflPass ? P_XS : P_SURF, u = S0.u; gl.useProgram(S0.p);
-  gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniformMatrix4fv(u.uModel, false, M.ident());
+  let u, S0 = null, mdl = M.ident(), uk = 0, gok = false; const ozel = xr && !reflPass, ortak = S => { S0 = S; u = S.u; gl.useProgram(S.p);
+  gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniformMatrix4fv(u.uModel, false, mdl); gl.uniform1f(u.uK, uk); if (u.uLR) gl.uniform1fv(u.uLR, LR);
   gl.uniform3fv(u.uCam, camPos); gl.uniform1f(u.uClip, reflPass ? MZ - 0.03 : -1e9); gl.uniform1f(u.uTime, tNow);
   gl.uniform3fv(u.uLP, LP); gl.uniform3fv(u.uLC, LC); gl.uniform3fv(u.uFog, FOG); gl.uniform2f(u.uRes, res[0], res[1]);
   bindTex(0, TEX.sky); gl.uniform1i(u.uSky, 0); gl.uniform1f(u.uSkyStr, 1.25);
   bindTex(3, reflPass ? DUMMY : T.refl.t); gl.uniform1i(u.uRefl, 3);
-  gl.uniform1i(u.uTex, 1); gl.uniform1i(u.uMR, 2); gl.uniform1i(u.uEm, 4); bindTex(4, DUMMY); gl.uniform1i(u.uNM, 5); bindTex(5, DUMMY);
+  gl.uniform1i(u.uTex, 1); gl.uniform1i(u.uMR, 2); gl.uniform1i(u.uEm, 4); bindTex(4, DUMMY); gl.uniform1i(u.uNM, 5); bindTex(5, DUMMY); };
+  ortak(ozel ? xsProg(0) : P_SURF);
   gl.disable(gl.CULL_FACE);
   const drawB = b => {
     const m = b.mat;
     if (reflPass && (m.kind === 1 || m.kind === 8 || m.kind === 9)) return;      // araclar yansimaya cizilmez (platformlari altlarini kapatiyor)
+    const kind = m.kind === 1 && (!REFL || (m.mz || 0) !== MZ) ? 0 : m.kind; if (ozel) { const S = xsProg(kind); if (S !== S0) ortak(S); }
     const tr = m.kind === 2 || m.kind === 5 || m.kind === 9 || m.kind >= 11;
     if (tr) { gl.enable(gl.BLEND); if (m.kind === 12) gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
     gl.uniform4fv(u.uBase, m.base); gl.uniform1f(u.uMetal, m.metal); gl.uniform1f(u.uRough, m.rough);
-    gl.uniform3fv(u.uEmis, m.emis); gl.uniform1i(u.uKind, m.kind === 1 && (!REFL || (m.mz || 0) !== MZ) ? 0 : m.kind);
+    gl.uniform3fv(u.uEmis, m.emis); gl.uniform1i(u.uKind, kind);
     gl.uniform1i(u.uHasTex, m.tex && TEX[m.tex] ? 1 : 0); if (m.tex && TEX[m.tex]) bindTex(1, TEX[m.tex]);
     gl.uniform1i(u.uHasMR, m.mr && TEX[m.mr] ? 1 : 0); if (m.mr && TEX[m.mr]) bindTex(2, TEX[m.mr]);
     if (m.em && TEX[m.em]) bindTex(4, TEX[m.em]);
     gl.uniform1i(u.uHasNM, m.nm && TEX[m.nm] ? 1 : 0); if (m.nm && TEX[m.nm]) bindTex(5, TEX[m.nm]);
     if (m.bob) { const o = M.ident(); o[14] = m.bob * Math.sin(tNow * 0.9); gl.uniformMatrix4fv(u.uModel, false, o); }
+    if (xr && b.uzak && uzakta(b.kutu, camPos)) { gl.bindVertexArray(b.uzak.vao); gl.drawElements(gl.TRIANGLES, b.uzak.n, gl.UNSIGNED_INT, 0); return; }
     gl.bindVertexArray(b.vao); if (b.idx) gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0); else gl.drawArrays(gl.TRIANGLES, 0, b.n);
     if (m.bob) gl.uniformMatrix4fv(u.uModel, false, M.ident());
     if (tr) { gl.disable(gl.BLEND); gl.depthMask(true); }
@@ -509,10 +519,11 @@ function drawScene(VP, camPos, reflPass, res, xr) {
   const MD = { disk: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, X, Y, Zt, 1], pedal: [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, X + LC0.hinge[0], Y, Zt + LC0.hinge[1], 1],
     rail: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, rise, 0, X, Y, Zt, 1], flame: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.3 + 3.2 * lift.thr, 0, X, Y, Zt - 0.55, 1] }; MD.gauge = MD.disk;
   const drawLift = glass => { for (const b of liftParts) { const tr = b.mat.kind === 5 || b.mat.kind === 7; if (tr !== glass || (b.role === 'rail' && rise < 0.02) || (b.role === 'flame' && lift.thr < 0.02)) continue;
-      gl.uniformMatrix4fv(u.uModel, false, new Float32Array(MD[b.role])); gl.uniform1f(u.uK, b.role === 'gauge' ? lift.h / LC0.h : lift.thr);
+      mdl = new Float32Array(MD[b.role]); uk = b.role === 'gauge' ? lift.h / LC0.h : lift.thr; gl.uniformMatrix4fv(u.uModel, false, mdl); gl.uniform1f(u.uK, uk);
       if (b.mat.kind === 7) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); drawB(b); gl.disable(gl.BLEND); gl.depthMask(true); } else drawB(b); }
-    gl.uniformMatrix4fv(u.uModel, false, M.ident()); };
-  drawLift(false); for (const b of batches) if (!xr || b.mat.bob || gorunur(b.kutu, VP)) drawB(b); drawLift(true);
+    mdl = M.ident(); gl.uniformMatrix4fv(u.uModel, false, mdl); };
+  drawLift(false); for (const b of batches) { if (ozel && !gok && (b.mat.kind === 9 || b.mat.kind === 2 || b.mat.kind >= 11)) { gok = true; gokArka(xr); ortak(S0); } if (!xr || b.mat.bob || gorunur(b.kutu, VP)) drawB(b); } drawLift(true);
+  if (!DATA.cars.length) return;
   // hologram cars (additive)
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
   gl.uniform1i(u.uKind, 3); gl.uniform3fv(u.uEmis, [0.25, 1.6, 2.2]); gl.uniform1i(u.uHasTex, 0); gl.uniform1i(u.uHasMR, 0);
@@ -552,7 +563,7 @@ function frame(cam) {
   MZ = pl.p[0] > 84 && pl.p[2] > 1.6 ? 3 : 0; MIRROR[14] = 2 * MZ; cam.VPm = M.mul(cam.VP, MIRROR);
   pickLights(cam.lp || cam.e);
   // 1) planar reflection of everything above z=0
-  if (REFL) {
+  if (REFL && (!cam.xr || batches.some(b => b.mat.kind === 1 && (b.mat.mz || 0) === MZ && gorunur(b.kutu, cam.VP)))) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, T.refl.f); gl.viewport(0, 0, T.refl.w, T.refl.h);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   drawSky(cam, true);
@@ -562,8 +573,8 @@ function frame(cam) {
   const main = T.msaa || T.scene;
   gl.bindFramebuffer(gl.FRAMEBUFFER, main.f); gl.viewport(0, 0, W, H);
   gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  drawSky(cam, false);
-  drawScene(cam.VP, cam.e, false, [W, H], cam.xr); if (cam.xr) sahneUI(cam);
+  if (cam.xr) { for (let i = 0; i < NL; i++) LR[i] = 2 * (Math.max(LC[i * 3], LC[i * 3 + 1], LC[i * 3 + 2]) / 0.01 - 1); } else drawSky(cam, false);      // LR: katkisi gorulemeyecek kadar azalan isigin menzili (kare)
+  drawScene(cam.VP, cam.e, false, [W, H], cam.xr && cam); if (cam.xr) sahneUI(cam);
   if (T.msaa) { blit(T.msaa.f, T.scene.f, W, H); if (cam.xr) gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); }
   else if (cam.xr) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
   gl.disable(gl.DEPTH_TEST);
@@ -589,9 +600,15 @@ function sonKur(u, T) {
 // ------------------------------------------------------------------ VR gozluk (WebXR)
 // XR uzayi: metre, Y yukari, -Z ileri. rig matrisi onu haritaya (Z yukari) tasir; pl.p her zaman ziyaretcinin basinin altindaki zemin noktasidir.
 const VR_YURU = 3.2, VR_KOS = 7, UIP = {};
+const xsProg = k => P_XS[k] || (P_XS[k] = prog(SURF_VS, surfFS(NL, true, k)));      // her yuzey turune ayri, dallanmasiz golgelendirici (sonuc ayni)
+let P_XSKY = null;
+function gokArka(cam) {                                                              // gokyuzu kati yuzeylerden sonra, yalniz gorundugu yere cizilir
+  const u = P_XSKY.u; gl.useProgram(P_XSKY.p); gl.depthMask(false); gl.depthFunc(gl.LEQUAL); bindTex(0, TEX.sky); gl.uniform1i(u.uSky, 0); gl.uniform1f(u.uSkyStr, 1.25); gl.uniform3fv(u.uF, cam.f); gl.uniform3fv(u.uR, cam.r); gl.uniform3fv(u.uU, cam.u);
+  gl.uniform2f(u.uTan, cam.tanX, cam.tanY); gl.uniform1f(u.uMir, 1); drawFS(); gl.depthFunc(gl.LESS); gl.depthMask(true);
+}
 function uiHazirla() {
   if (UIP.p) return;
-  P_XS = prog(SURF_VS, surfFS(NL, true)); P_XCOMP = prog(FS_TRI, compFS(true));
+  P_XCOMP = prog(FS_TRI, compFS(true)); P_XSKY = prog(FS_TRI.replace('0.,1.); }', '1.,1.); }'), SKY_FS);
   Object.assign(UIP, prog(`#version 300 es
 layout(location=0) in vec3 aPos; layout(location=2) in vec2 aUv; uniform mat4 uVP; uniform mat4 uModel; out vec2 vUv;
 void main(){ vUv=aUv; gl_Position=uVP*uModel*vec4(aPos,1.); }`, `#version 300 es
@@ -727,7 +744,7 @@ function xrKare(t, fr) {
   const T0 = [pl.p[0] - (c * h[0] + s * h[2]), pl.p[1] - (s * h[0] - c * h[2]), pl.p[2] + XR.boy], R = XR.rig = new Float32Array([c, s, 0, 0, 0, 0, 1, 0, s, -c, 0, 0, ...T0, 1]);
   const RI = new Float32Array([c, 0, s, 0, s, 0, -c, 0, 0, 1, 0, 0, -(c * T0[0] + s * T0[1]), -T0[2], -(s * T0[0] - c * T0[1]), 1]);
   // yavaslarsa yalniz cozunurluk azalir; isik, yansima ve parlama hep ayni kalir
-  XR.qn++; XR.qt += raw; if (raw > 0.3) XR.qn = XR.qt = 0; else if (XR.qt > 2) { const f = XR.qn / XR.qt, hedef = Math.min(ses.frameRate || 72, 90); XR.fps = f; XR.qn = XR.qt = 0; if (XR.sure > 5 && f < hedef * 0.82) XR.sc = Math.max(0.55, XR.sc * (f < hedef * 0.6 ? 0.8 : 0.88)); }
+  XR.qn++; XR.qt += raw; if (raw > 0.3) XR.qn = XR.qt = 0; else if (XR.qt > 1) { const f = XR.qn / XR.qt, hedef = Math.min(ses.frameRate || 72, 90); XR.fps = f; XR.qn = XR.qt = 0; XR.kotu = XR.sure > 3 && f < hedef * 0.92 ? XR.kotu + 1 : 0; if (XR.kotu > 1) { XR.kotu = 0; XR.sc = Math.max(0.55, XR.sc * (f < hedef * 0.6 ? 0.82 : 0.9)); } }
   const L = ses.renderState.baseLayer, cams = [], lp = mpt(R, h);
   for (const v of pose.views) { const vp = L.getViewport(v); if (!vp || !vp.width) continue;
     const P = v.projectionMatrix, Wm = M.mul(R, v.transform.matrix), r = Wm.slice(0, 3), u = Wm.slice(4, 7), f = [-Wm[8], -Wm[9], -Wm[10]];
@@ -752,7 +769,7 @@ async function vrBasla() {
     ref.addEventListener('reset', () => { XR.ilk = true; });
     if (GOZLUK && ses.updateTargetFrameRate && ses.supportedFrameRates && [...ses.supportedFrameRates].includes(72)) ses.updateTargetFrameRate(72).catch(() => {});
     for (const p of [XR.menu, XR.ipucu, XR.isim, XR.dugme]) p.acik = false;
-    Object.assign(XR, { on: true, ses, ref, ilk: true, rig: null, nisan: null, isinlar: [], tus: {}, tuslu: false, sure: 0, gosterildi: false, sc: 1, qn: 0, qt: 0, t: performance.now() }); REFL = true;
+    Object.assign(XR, { on: true, ses, ref, ilk: true, rig: null, nisan: null, isinlar: [], tus: {}, tuslu: false, sure: 0, gosterildi: false, kotu: 0, sc: /Quest 2/.test(navigator.userAgent) ? 0.8 : 1, qn: 0, qt: 0, t: performance.now() }); REFL = true;
     ses.addEventListener('selectstart', secBasla); ses.addEventListener('selectend', secBitir); ses.addEventListener('end', vrBitti);
     if (document.pointerLockElement) document.exitPointerLock(); cancelAnimationFrame(rafId); locked = started = true; vel = [0, 0]; ov.classList.add('hide'); ses.requestAnimationFrame(xrKare);
   } catch (e) { console.error(e); if (ses) ses.end().catch(() => {}); bilgi.textContent = 'VR başlatılamadı. Gözlüğün bağlı ve uyanık olduğundan emin olup tekrar dene.'; }
@@ -799,7 +816,7 @@ const worker = async () => { while (todo.length) { const [k, v] = todo.shift(), 
 Promise.all(Array.from({ length: TOUCH ? 3 : 8 }, worker)).then(() => { if (!TEX.sky) { fail('Görseller yüklenemedi. Bağlantını kontrol edip sayfayı yenile.'); return; }
   document.body.classList.add('hazir');
   ready = true; document.getElementById('load').textContent = `${DATA.tris.toLocaleString('tr-TR')} üçgen · hazır`;
-  resize(); rafId = requestAnimationFrame(loop); setTimeout(() => { if (XR.var) uiHazirla(); }, 300);
+  resize(); rafId = requestAnimationFrame(loop); setTimeout(() => { if (XR.var) uiHazirla(); }, 200); [...new Set([...batches, ...liftParts].map(b => b.mat.kind))].forEach((k, i) => setTimeout(() => { if (XR.var) xsProg(k); }, 400 + i * 150));
 });
 window.__vr = { XR, vrBasla, stick, info: () => ({ W, H, QS, REFL, NL, HALF, msaa: !!T.msaa, fps }), pl, lift, teleport: i => doTeleport(i), keys, setLocked: v => { locked = v; started = v; ov.classList.toggle('hide', v); }, groundAt };
 })();

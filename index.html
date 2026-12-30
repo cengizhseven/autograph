@@ -91,12 +91,12 @@
 if (/OculusBrowser|Quest|Pico|Wolvic|VIVE/i.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches || location.hash.includes('mobil')) document.body.classList.add('touch');
 try {
   const al = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r; };
-  const D = await (await al('veri.json?v=c9d40318')).json(); yaz(4);
+  const D = await (await al('veri.json?v=8c7b129c')).json(); yaz(4);
   let b; if (window.DecompressionStream) { const r = await al('geo.bin?v=520fcb6f'), o = r.body.getReader(), par = []; let n = 0; for (;;) { const { done, value } = await o.read(); if (done) break; par.push(value); n += value.length; yaz(4 + 40 * Math.min(1, n / D.geoBoy)); }
     const bl = new Blob(par); const bas = new Uint8Array(await bl.slice(0, 2).arrayBuffer()); b = bas[0] === 31 && bas[1] === 139 ? await new Response(bl.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : await bl.arrayBuffer(); }
   else { const p = await Promise.all([1, 2].map(async i => (await al(`geo_ham${i}.bin?v=520fcb6f`)).arrayBuffer())); b = await new Blob(p).arrayBuffer(); }
   D.kok = document.body.classList.contains('touch') ? 'm/' : 'b/'; window.DATA = D; window.BIN = new Uint8Array(b); yaz(45);
-  const s = document.createElement('script'); s.src = 'engine.js?v=ee2ef826'; s.onerror = () => { throw new Error('motor'); }; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'engine.js?v=43a81c18'; s.onerror = () => { throw new Error('motor'); }; document.body.appendChild(s);
 } catch (e) { const x = document.getElementById('err'); x.style.display = 'flex'; x.textContent = 'Galeri yüklenemedi. Bağlantını kontrol edip sayfayı yenile.'; console.error(e); } })();</script>
 </body>
 </html>

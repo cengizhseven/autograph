@@ -26,6 +26,8 @@
   #bmenu { right: calc(16px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); height: 42px; padding: 0 18px; border-radius: 21px; border-color: rgba(255,138,56,.65); }
   #menu { display: none; position: fixed; z-index: 4; right: calc(16px + env(safe-area-inset-right)); top: calc(64px + env(safe-area-inset-top)); max-height: calc(100% - 84px); overflow: auto; padding: 8px; border-radius: 14px; background: rgba(10,6,28,.93); border: 1px solid rgba(255,140,50,.45); } #menu.on { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   #menu button { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px 0 8px; border: 0; border-radius: 9px; background: rgba(255,255,255,.07); color: #ece8ff; font: 600 12px "Segoe UI", system-ui, sans-serif; text-align: left; } #menu i { flex: none; width: 24px; height: 24px; line-height: 24px; border-radius: 50%; text-align: center; font-style: normal; background: #ff8a38; color: #1a0d05; }
+  body:not(.vr) #vrgir, .v { display: none !important; } #vrgir { display: block; width: 100%; margin-top: 16px; padding: 13px; border: 1.5px solid #48deff; border-radius: 11px; background: rgba(72,222,255,.13); color: #d9f8ff; font: 600 15px "Segoe UI", system-ui, sans-serif; letter-spacing: .14em; cursor: pointer; opacity: .3; } .hazir #vrgir { opacity: 1; } #vrgir:hover { background: rgba(72,222,255,.3); }
+  .gozluk .t, .gozluk .go { display: none !important; } .gozluk .keys.v { display: grid !important; }
   #ov { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
         background: radial-gradient(ellipse at 50% 60%, rgba(60,20,90,.55), rgba(4,2,16,.92)); cursor: pointer; transition: opacity .5s; }
   #ov { z-index: 6; } #err { z-index: 9; background: #06041a; }
@@ -63,6 +65,12 @@
     <span class="k">Bölgeler</span><span>İstediğin alana ışınlan</span>
     <span class="k">İpucu</span><span>Telefonu yan çevir, daha geniş görürsün</span>
   </div>
+  <div class="keys v">
+    <span class="k">Sol kol</span><span>Yürü (yan tuşa basarsan koşar)</span>
+    <span class="k">Sağ kol</span><span>Yana it: dön · İleri itip bırak: ışınlan</span>
+    <span class="k">Tetik</span><span>Zemini göster, bırak: ışınlan</span>
+    <span class="k">A veya X</span><span>Bölgeler menüsü</span>
+  </div>
   <div class="keys d">
     <span class="k">W A S D</span><span>Yürü</span>
     <span class="k">Fare</span><span>Etrafına bak</span>
@@ -72,6 +80,7 @@
     <span class="k">Esc</span><span>Menü / fareyi bırak</span>
   </div>
   <div class="go">BAŞLAMAK İÇİN <span class="d">TIKLA</span><span class="t">DOKUN</span></div>
+  <button id="vrgir" type="button">VR GÖZLÜKLE GEZ</button>
   <div class="track"><div id="bar"></div></div>
   <div id="load">Yükleniyor…</div>
 </div></div>
@@ -79,7 +88,7 @@
 <button id="bmenu" class="btn">Bölgeler</button><div id="menu"></div><button id="bzip" class="btn">Zıpla</button>
 <div id="err"></div>
 <script>(async () => { const yaz = p => { document.getElementById('load').textContent = `Yükleniyor… %${Math.round(p)}`; document.getElementById('bar').style.width = p + '%'; };
-if (matchMedia('(pointer: coarse)').matches || location.hash.includes('mobil')) document.body.classList.add('touch');
+if (/OculusBrowser|Quest|Pico|Wolvic|VIVE/i.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches || location.hash.includes('mobil')) document.body.classList.add('touch');
 try {
   const al = async u => { const r = await fetch(u); if (!r.ok) throw new Error(r.status); return r; };
   const D = await (await al('veri.json?v=c9d40318')).json(); yaz(4);
@@ -87,7 +96,7 @@ try {
     const bl = new Blob(par); const bas = new Uint8Array(await bl.slice(0, 2).arrayBuffer()); b = bas[0] === 31 && bas[1] === 139 ? await new Response(bl.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : await bl.arrayBuffer(); }
   else { const p = await Promise.all([1, 2].map(async i => (await al(`geo_ham${i}.bin?v=520fcb6f`)).arrayBuffer())); b = await new Blob(p).arrayBuffer(); }
   D.kok = document.body.classList.contains('touch') ? 'm/' : 'b/'; window.DATA = D; window.BIN = new Uint8Array(b); yaz(45);
-  const s = document.createElement('script'); s.src = 'engine.js?v=739d43e7'; s.onerror = () => { throw new Error('motor'); }; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'engine.js?v=ee2ef826'; s.onerror = () => { throw new Error('motor'); }; document.body.appendChild(s);
 } catch (e) { const x = document.getElementById('err'); x.style.display = 'flex'; x.textContent = 'Galeri yüklenemedi. Bağlantını kontrol edip sayfayı yenile.'; console.error(e); } })();</script>
 </body>
 </html>

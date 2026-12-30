@@ -97,7 +97,7 @@ void main(){
   vec3 spec=sky(R, rough*8.);
   if(uKind==1){
     vec2 suv=gl_FragCoord.xy/uRes;
-    spec=textureLod(uRefl,suv,rough*5.${TOUCH ? '+1.7' : ''}).rgb; if(uRough>2.){ spec=vec3(0.); float ws=0.; vec2 px=9./uRes;                    // galeri zemini: yumusak, saten yansima
+    ${XR && TOUCH ? 'float rl=rough*5.+1.; vec2 re=0.5*exp2(rl)/vec2(textureSize(uRefl,0)); spec=0.25*(textureLod(uRefl,suv+re,rl).rgb+textureLod(uRefl,suv-re,rl).rgb+textureLod(uRefl,suv+vec2(re.x,-re.y),rl).rgb+textureLod(uRefl,suv+vec2(-re.x,re.y),rl).rgb);' : `spec=textureLod(uRefl,suv,rough*5.${TOUCH ? '+1.7' : ''}).rgb;`} if(uRough>2.){ spec=vec3(0.); float ws=0.; vec2 px=9./uRes;                    // galeri zemini: yumusak, saten yansima
       for(int i=-1;i<=1;i++) for(int j=-2;j<=2;j++){ float w=exp(-float(i*i)*0.7-float(j*j)*0.35); spec+=min(textureLod(uRefl,suv+vec2(float(i),float(j))*0.85*px,2.7).rgb,vec3(4.))*w; ws+=w; } spec*=0.7/ws; }
     F=max(F0+(1.-F0)*pow(1.-NV,5.), vec3(0.42));
   }
@@ -382,7 +382,7 @@ function startTouch() {
   if (!TOUCH) return; const el = document.documentElement;                      // Android: tam ekran + yatay; iPhone desteklemez, sessizce gecilir
   try { const f = el.requestFullscreen && el.requestFullscreen({ navigationUI: 'hide' }); if (f) f.then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {}); } catch (e) {}
 }
-ov.addEventListener('click', e => { if (!ready) return; if (GOZLUK && XR.var) vrBasla(); else if (TOUCH || e.pointerType === 'touch' || !cv.requestPointerLock) startTouch(); else cv.requestPointerLock(); });
+ov.addEventListener('click', e => { if (!ready) return; if (GOZLUK && XR.var && !XR.hata && !(XR.bekle && performance.now() - XR.bas > 6000)) vrBasla(); else if (TOUCH || e.pointerType === 'touch' || !cv.requestPointerLock) startTouch(); else cv.requestPointerLock(); });
 cv.addEventListener('click', () => { if (started && !locked) cv.requestPointerLock(); });
 cv.addEventListener('pointerdown', e => { if (!touchOn) return; closeMenu(); try { cv.setPointerCapture(e.pointerId); } catch (x) {}
   if (e.clientX < innerWidth * 0.45 && stickId === null) { stickId = e.pointerId; so = [e.clientX, e.clientY]; joy.style.transform = `translate(${so[0]}px,${so[1]}px)`; joy.classList.add('on'); knob.style.transform = ''; }
@@ -510,7 +510,7 @@ function drawScene(VP, camPos, reflPass, res, xr) {
     if (m.em && TEX[m.em]) bindTex(4, TEX[m.em]);
     gl.uniform1i(u.uHasNM, m.nm && TEX[m.nm] ? 1 : 0); if (m.nm && TEX[m.nm]) bindTex(5, TEX[m.nm]);
     if (m.bob) { const o = M.ident(); o[14] = m.bob * Math.sin(tNow * 0.9); gl.uniformMatrix4fv(u.uModel, false, o); }
-    if (xr && b.uzak && uzakta(b.kutu, camPos)) { gl.bindVertexArray(b.uzak.vao); gl.drawElements(gl.TRIANGLES, b.uzak.n, gl.UNSIGNED_INT, 0); return; }
+    if (xr && b.uzak && !XR.isit && uzakta(b.kutu, camPos)) { gl.bindVertexArray(b.uzak.vao); gl.drawElements(gl.TRIANGLES, b.uzak.n, gl.UNSIGNED_INT, 0); return; }
     gl.bindVertexArray(b.vao); if (b.idx) gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0); else gl.drawArrays(gl.TRIANGLES, 0, b.n);
     if (m.bob) gl.uniformMatrix4fv(u.uModel, false, M.ident());
     if (tr) { gl.disable(gl.BLEND); gl.depthMask(true); }
@@ -522,7 +522,7 @@ function drawScene(VP, camPos, reflPass, res, xr) {
       mdl = new Float32Array(MD[b.role]); uk = b.role === 'gauge' ? lift.h / LC0.h : lift.thr; gl.uniformMatrix4fv(u.uModel, false, mdl); gl.uniform1f(u.uK, uk);
       if (b.mat.kind === 7) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); drawB(b); gl.disable(gl.BLEND); gl.depthMask(true); } else drawB(b); }
     mdl = M.ident(); gl.uniformMatrix4fv(u.uModel, false, mdl); };
-  drawLift(false); for (const b of batches) { if (ozel && !gok && (b.mat.kind === 9 || b.mat.kind === 2 || b.mat.kind >= 11)) { gok = true; gokArka(xr); ortak(S0); } if (!xr || b.mat.bob || gorunur(b.kutu, VP)) drawB(b); } drawLift(true);
+  drawLift(false); for (const b of batches) { if (ozel && !gok && (b.mat.kind === 9 || b.mat.kind === 2 || b.mat.kind >= 11)) { gok = true; gokArka(xr); ortak(S0); } if (!xr || XR.isit || b.mat.bob || gorunur(b.kutu, VP)) drawB(b); } drawLift(true);
   if (!DATA.cars.length) return;
   // hologram cars (additive)
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
@@ -727,7 +727,10 @@ function gozKur(n, w, h) { if (XR.goz.length === n && XR.goz[0].w === w && XR.go
   for (let i = 0; i < n; i++) { let sc = gozSahne(w, h); if (!sc && !ORTAK) ORTAK = makeMSAA(w, h); const t = { w, h, msaa: sc ? null : ORTAK, scene: sc || makeTarget(w, h, !ORTAK, false), refl: makeTarget(Math.max(1, Math.floor(w / rd)), Math.max(1, Math.floor(h / rd)), true, true), bright: makeTarget(w >> 1, h >> 1, false, false), b: [] };
     for (let k = 0; k < 4; k++) t.b.push([0, 1].map(() => makeTarget(Math.max(1, w >> (k + 1)), Math.max(1, h >> (k + 1)), false, false))); XR.goz.push(t); } }
 
-function xrKare(t, fr) {
+function xrKare(t, fr) {                                                               // cizim hata verirse gozlukte siyah ekranda birakma: VR'dan cik, pencerede gezdir
+  try { xrCiz(t, fr); } catch (e) { console.error(e); if (++XR.hataN > 5 && XR.on) { vrOlmadi(); XR.ses.end().catch(() => {}); } }
+}
+function xrCiz(t, fr) {
   const ses = fr.session; if (!XR.on || ses !== XR.ses) return; ses.requestAnimationFrame(xrKare);
   const raw = Math.max(0, (t - XR.t) / 1000), dt = Math.min(0.05, raw); XR.t = t; const pose = fr.getViewerPose(XR.ref); if (!pose) return;
   tNow += dt; XR.sure += dt; const hm = pose.transform.matrix, h = [hm[12], hm[13], hm[14]]; XR.h = h;
@@ -744,21 +747,25 @@ function xrKare(t, fr) {
   const T0 = [pl.p[0] - (c * h[0] + s * h[2]), pl.p[1] - (s * h[0] - c * h[2]), pl.p[2] + XR.boy], R = XR.rig = new Float32Array([c, s, 0, 0, 0, 0, 1, 0, s, -c, 0, 0, ...T0, 1]);
   const RI = new Float32Array([c, 0, s, 0, s, 0, -c, 0, 0, 1, 0, 0, -(c * T0[0] + s * T0[1]), -T0[2], -(s * T0[0] - c * T0[1]), 1]);
   // yavaslarsa yalniz cozunurluk azalir; isik, yansima ve parlama hep ayni kalir
-  XR.qn++; XR.qt += raw; if (raw > 0.3) XR.qn = XR.qt = 0; else if (XR.qt > 1) { const f = XR.qn / XR.qt, hedef = Math.min(ses.frameRate || 72, 90); XR.fps = f; XR.qn = XR.qt = 0; XR.kotu = XR.sure > 3 && f < hedef * 0.92 ? XR.kotu + 1 : 0; if (XR.kotu > 1) { XR.kotu = 0; XR.sc = Math.max(0.55, XR.sc * (f < hedef * 0.6 ? 0.82 : 0.9)); } }
+  XR.qn++; XR.qt += raw; if (raw > 0.3) XR.qn = XR.qt = 0; else if (XR.qt > 1) { const f = XR.qn / XR.qt, hedef = Math.min(ses.frameRate || 72, 90); XR.fps = f; XR.qn = XR.qt = 0; XR.kotu = XR.sure > 3 && f < hedef * 0.92 ? XR.kotu + 1 : 0;
+    if (XR.kotu > 1 && !XR.sabit) { XR.kotu = 0; if (!XR.f0) XR.f0 = f; if (XR.sc > 0.55) XR.sc = Math.max(0.55, XR.sc * (f < hedef * 0.6 ? 0.82 : 0.9)); else { XR.sabit = true; if (f < XR.f0 * 1.15) XR.sc = XR.sc0; } } }      // en dusukte de hizlanmadiysa sorun cozunurluk degil: netligi geri ver
   const L = ses.renderState.baseLayer, cams = [], lp = mpt(R, h);
   for (const v of pose.views) { const vp = L.getViewport(v); if (!vp || !vp.width) continue;
     const P = v.projectionMatrix, Wm = M.mul(R, v.transform.matrix), r = Wm.slice(0, 3), u = Wm.slice(4, 7), f = [-Wm[8], -Wm[9], -Wm[10]];
     cams.push({ xr: true, vp, lp, mrk: [P[8], P[9]], e: [Wm[12], Wm[13], Wm[14]], r, u, f: f.map((q, i) => q + r[i] * P[8] / P[0] + u[i] * P[9] / P[5]), tanX: 1 / P[0], tanY: 1 / P[5], VP: M.mul(P, M.mul(v.transform.inverse.matrix, RI)) }); }
   if (!cams.length) return; gozKur(cams.length, Math.max(64, Math.round(cams[0].vp.width * XR.sc)), Math.max(64, Math.round(cams[0].vp.height * XR.sc)));
-  const T_ = T, W_ = W, H_ = H; cams.forEach((cam, i) => { T = XR.goz[i]; W = T.w; H = T.h; frame(cam); }); T = T_; W = W_; H = H_;
+  const T_ = T, W_ = W, H_ = H; try { cams.forEach((cam, i) => { T = XR.goz[i]; W = T.w; H = T.h; frame(cam); }); } finally { T = T_; W = W_; H = H_; }
+  XR.isit = false;      // ilk karede her sey bir kez cizilir: dokular ekran karti bellegine girer, sonradan takilma olmaz
+ 
   gl.bindFramebuffer(gl.FRAMEBUFFER, L.framebuffer); gl.disable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 0); gl.colorMask(true, true, true, false);
   cams.forEach((cam, i) => { const v = cam.vp; gl.viewport(v.x, v.y, v.width, v.height); gl.useProgram(P_XCOMP.p); sonKur(P_XCOMP.u, XR.goz[i]); gl.uniform2f(P_XCOMP.u.uMrk, cam.mrk[0] / 2, cam.mrk[1] / 2); drawFS(); panelCiz(cam); });
   gl.colorMask(true, true, true, true); gl.enable(gl.DEPTH_TEST);
 }
 
 function bolgeGoster(ad) { if (ad === 'KÖPRÜ' || !XR.rig || XR.menu.acik) return; const p = XR.isim, x = p.x; x.clearRect(0, 0, 1024, 128); x.shadowColor = '#ff7a28'; x.shadowBlur = 24; yaz(x, ad.split('').join('\u200a'), 512, 66, 64, '#ffd6b0', 'center'); x.shadowBlur = 0; panelYukle(p); panelKoy(p, 2.4, 0.5); p.son = XR.sure + 2.6; }
+function vrOlmadi() { XR.hata = true; document.body.classList.remove('gozluk'); document.getElementById('load').textContent = GOZLUK ? 'VR açılamadı. Galeriyi pencerede gezmek için bu karta bas.' : 'VR başlatılamadı. Gözlüğün bağlı ve uyanık olduğundan emin olup tekrar dene.'; }      // yedek yol
 async function vrBasla() {
-  if (!ready || XR.on || XR.bekle) return; XR.bekle = true; let ses = null; const bilgi = document.getElementById('load');
+  if (!ready || XR.on || XR.bekle) return; XR.bekle = true; XR.bas = performance.now(); let ses = null;
   try {
     ses = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'hand-tracking'] });
     if (gl.makeXRCompatible && !(gl.getContextAttributes() || {}).xrCompatible) await gl.makeXRCompatible();
@@ -769,15 +776,16 @@ async function vrBasla() {
     ref.addEventListener('reset', () => { XR.ilk = true; });
     if (GOZLUK && ses.updateTargetFrameRate && ses.supportedFrameRates && [...ses.supportedFrameRates].includes(72)) ses.updateTargetFrameRate(72).catch(() => {});
     for (const p of [XR.menu, XR.ipucu, XR.isim, XR.dugme]) p.acik = false;
-    Object.assign(XR, { on: true, ses, ref, ilk: true, rig: null, nisan: null, isinlar: [], tus: {}, tuslu: false, sure: 0, gosterildi: false, kotu: 0, sc: /Quest 2/.test(navigator.userAgent) ? 0.8 : 1, qn: 0, qt: 0, t: performance.now() }); REFL = true;
+    XR.sc = /Quest 2/.test(navigator.userAgent) ? 0.8 : 1;
+    Object.assign(XR, { on: true, ses, ref, ilk: true, rig: null, nisan: null, isinlar: [], tus: {}, tuslu: false, sure: 0, gosterildi: false, kotu: 0, hata: false, hataN: 0, sabit: false, f0: 0, isit: true, sc0: /Quest 2/.test(navigator.userAgent) ? 0.8 : 1, qn: 0, qt: 0, t: performance.now() }); REFL = true;
     ses.addEventListener('selectstart', secBasla); ses.addEventListener('selectend', secBitir); ses.addEventListener('end', vrBitti);
     if (document.pointerLockElement) document.exitPointerLock(); cancelAnimationFrame(rafId); locked = started = true; vel = [0, 0]; ov.classList.add('hide'); ses.requestAnimationFrame(xrKare);
-  } catch (e) { console.error(e); if (ses) ses.end().catch(() => {}); bilgi.textContent = 'VR başlatılamadı. Gözlüğün bağlı ve uyanık olduğundan emin olup tekrar dene.'; }
+  } catch (e) { console.error(e); if (ses) ses.end().catch(() => {}); vrOlmadi(); }
   XR.bekle = false;
 }
-function vrBitti() { if (!XR.on) return; Object.assign(XR, { on: false, ses: null, rig: null, nisan: null }); gozSil();
+function vrBitti() { if (!XR.on) return; Object.assign(XR, { on: false, ses: null, rig: null, nisan: null }); gozSil(); gl.colorMask(true, true, true, true); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
   stick[0] = stick[1] = 0; vel = [0, 0]; pl.pitch = 0; locked = touchOn; ov.classList.toggle('hide', touchOn); gl.bindFramebuffer(gl.FRAMEBUFFER, null); last = performance.now(); cancelAnimationFrame(rafId); rafId = requestAnimationFrame(loop); }
-function vrVarMi() { navigator.xr.isSessionSupported('immersive-vr').then(v => { XR.var = v; document.body.classList.toggle('vr', v); document.body.classList.toggle('gozluk', v && GOZLUK); }).catch(() => {}); }
+function vrVarMi() { navigator.xr.isSessionSupported('immersive-vr').then(v => { XR.var = v; document.body.classList.toggle('vr', v); document.body.classList.toggle('gozluk', v && GOZLUK && !XR.hata); }).catch(() => {}); }
 document.getElementById('vrgir').addEventListener('click', e => { e.stopPropagation(); vrBasla(); });
 if (navigator.xr) { vrVarMi(); if (navigator.xr.addEventListener) navigator.xr.addEventListener('devicechange', vrVarMi); }
 

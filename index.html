@@ -96,7 +96,7 @@ try {
     const bl = new Blob(par); const bas = new Uint8Array(await bl.slice(0, 2).arrayBuffer()); b = bas[0] === 31 && bas[1] === 139 ? await new Response(bl.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : await bl.arrayBuffer(); }
   else { const p = await Promise.all([1, 2].map(async i => (await al(`geo_ham${i}.bin?v=520fcb6f`)).arrayBuffer())); b = await new Blob(p).arrayBuffer(); }
   D.kok = document.body.classList.contains('touch') ? 'm/' : 'b/'; window.DATA = D; window.BIN = new Uint8Array(b); yaz(45);
-  const s = document.createElement('script'); s.src = 'engine.js?v=43a81c18'; s.onerror = () => { throw new Error('motor'); }; document.body.appendChild(s);
+  const s = document.createElement('script'); s.src = 'engine.js?v=bf9c6d4d'; s.onerror = () => { throw new Error('motor'); }; document.body.appendChild(s);
 } catch (e) { const x = document.getElementById('err'); x.style.display = 'flex'; x.textContent = 'Galeri yüklenemedi. Bağlantını kontrol edip sayfayı yenile.'; console.error(e); } })();</script>
 </body>
 </html>
